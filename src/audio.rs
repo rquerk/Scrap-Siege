@@ -117,11 +117,33 @@ impl Audio {
 
     pub async fn load() -> Audio {
         let mut a = Audio::silent();
-        for s in ALL {
-            if let Ok(snd) = load_sound_from_bytes(&synth::wav(s)).await {
-                a.sounds.insert(s, snd);
+        let wavs: Vec<(Sfx, Vec<u8>)> = ALL.iter().map(|&s| (s, synth::wav(s))).collect();
+        // In the browser each decode takes at least a frame and might never finish, so poll them
+        // all at once and give up after 2 s (120 frames) instead of hanging on a black screen.
+        // macroquad polls the main future every frame, so returning Pending without a wake is fine.
+        let mut pending: Vec<_> = wavs.iter().map(|(s, bytes)| (*s, Box::pin(load_sound_from_bytes(bytes)))).collect();
+        let mut frames = 0u32;
+        std::future::poll_fn(|cx| {
+            let mut i = 0;
+            while i < pending.len() {
+                match pending[i].1.as_mut().poll(cx) {
+                    std::task::Poll::Ready(res) => {
+                        let (s, _) = pending.swap_remove(i);
+                        if let Ok(snd) = res {
+                            a.sounds.insert(s, snd);
+                        }
+                    }
+                    std::task::Poll::Pending => i += 1,
+                }
             }
-        }
+            if pending.is_empty() || frames >= 120 {
+                std::task::Poll::Ready(())
+            } else {
+                frames += 1;
+                std::task::Poll::Pending
+            }
+        })
+        .await;
         a
     }
 

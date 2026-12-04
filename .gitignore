@@ -2,3 +2,6 @@
 /dist
 *.png
 !/docs/*.png
+/web/public
+/web/node_modules
+/web/.wrangler
