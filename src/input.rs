@@ -3,7 +3,11 @@
 //! Held states (movement, fire) are sampled every frame; presses are latched
 //! until the next simulation tick consumes them, so a quick tap between two
 //! ticks is never lost.
+//!
+//! Gamepads go through gilrs, on desktop builds only: in the browser gilrs needs wasm-bindgen,
+//! which macroquad's JS loader doesn't provide, so the web build has keyboard input only.
 
+#[cfg(not(target_arch = "wasm32"))]
 use gilrs::{Axis, Button, EventType, Gilrs};
 use macroquad::prelude::*;
 
@@ -122,6 +126,7 @@ fn any_pressed(keys: &[KeyCode]) -> bool {
     keys.iter().any(|k| is_key_pressed(*k))
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // no gamepads in the browser yet
 #[derive(Clone, Copy, Default)]
 struct PadPresses {
     dash: bool,
@@ -137,11 +142,13 @@ struct PadPresses {
 }
 
 pub struct Inputs {
+    #[cfg(not(target_arch = "wasm32"))]
     gilrs: Option<Gilrs>,
     pending: [PlayerInput; 2],
     /// Gamepad ids in connection order.
     pads: Vec<usize>,
     pad_frame: Vec<PadPresses>,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // no gamepads in the browser yet
     stick_prev: Vec<Vec2>,
     /// When set, the first gamepad controls player 2.
     pub swap_pads: bool,
@@ -149,8 +156,15 @@ pub struct Inputs {
 
 impl Inputs {
     pub fn new() -> Inputs {
-        let gilrs = Gilrs::new().ok();
-        Inputs { gilrs, pending: Default::default(), pads: Vec::new(), pad_frame: Vec::new(), stick_prev: Vec::new(), swap_pads: false }
+        Inputs {
+            #[cfg(not(target_arch = "wasm32"))]
+            gilrs: Gilrs::new().ok(),
+            pending: Default::default(),
+            pads: Vec::new(),
+            pad_frame: Vec::new(),
+            stick_prev: Vec::new(),
+            swap_pads: false,
+        }
     }
 
     pub fn pad_count(&self) -> usize {
@@ -158,6 +172,7 @@ impl Inputs {
     }
 
     /// Which player a gamepad slot drives.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // no gamepads in the browser yet
     fn pad_player(&self, slot: usize, players: usize) -> Option<usize> {
         if players <= 1 {
             return Some(0);
@@ -207,6 +222,13 @@ impl Inputs {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn merge_pads(&self, _player: usize, _players: usize, _now: &mut PlayerInput) {}
+
+    #[cfg(target_arch = "wasm32")]
+    fn poll_pads(&mut self) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn merge_pads(&self, player: usize, players: usize, now: &mut PlayerInput) {
         let Some(g) = &self.gilrs else { return };
         for (slot, &id) in self.pads.iter().enumerate() {
@@ -250,6 +272,7 @@ impl Inputs {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn poll_pads(&mut self) {
         let Some(g) = &mut self.gilrs else { return };
         let mut ids: Vec<usize> = g.gamepads().filter(|(_, gp)| gp.is_connected()).map(|(id, _)| usize::from(id)).collect();

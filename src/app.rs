@@ -53,7 +53,8 @@ impl Menu {
 
     fn visible(&self, cfg: &Config, it: Item) -> bool {
         !(cfg.players < 2 && matches!(it, Item::Crew2 | Item::FriendlyFire))
-            && !(cfg!(target_arch = "wasm32") && it == Item::Quit)
+            // the browser can't quit, and has no gamepads yet (see input.rs)
+            && !(cfg!(target_arch = "wasm32") && matches!(it, Item::Quit | Item::Pads))
     }
 
     /// Returns `Some(true)` to start a game, `Some(false)` to quit.
@@ -186,7 +187,10 @@ impl Menu {
             v.text_center(&format!("P{} {} - {}", i + 1, look.name, look.role), x, crew_y + 24.0, 15.0, art::team_color(i));
         }
 
-        let help: Vec<&str> = if cfg.players == 1 { vec![input::HELP_SOLO, input::HELP_PAD] } else { vec![input::HELP_P1, input::HELP_P2, input::HELP_PAD] };
+        let mut help: Vec<&str> = if cfg.players == 1 { vec![input::HELP_SOLO, input::HELP_PAD] } else { vec![input::HELP_P1, input::HELP_P2, input::HELP_PAD] };
+        if cfg!(target_arch = "wasm32") {
+            help.retain(|h| *h != input::HELP_PAD);
+        }
         for (k, h) in help.iter().enumerate() {
             v.text(h, 48.0, 500.0 + k as f32 * 20.0, 15.0, rgb(0x8a929e));
         }

@@ -1,5 +1,5 @@
 //! Embeds the game icon into Windows builds, so Explorer shows it on the `.exe`.
-//! The icon is drawn by `src/icon.rs`; nothing happens for other targets.
+//! The icon is drawn by `src/icon.rs`. For the browser build it only sets a linker flag.
 
 use std::path::Path;
 use std::process::Command;
@@ -55,6 +55,11 @@ fn bmp(size: u32) -> Vec<u8> {
 fn main() {
     println!("cargo:rerun-if-changed=src/icon.rs");
     println!("cargo:rerun-if-changed=build.rs");
+    // Browser build: macroquad's audio (quad-snd) declares its JS functions without
+    // `#[link(wasm_import_module = "env")]`, so the linker must leave them for the JS loader.
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
+        println!("cargo::rustc-link-arg=--allow-undefined");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

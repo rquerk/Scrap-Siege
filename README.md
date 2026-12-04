@@ -82,6 +82,20 @@ sudo pacman -S mingw-w64-gcc        # once (Arch; other distros: "mingw-w64")
 compatibility tool* and choose *Proton Experimental*. If your gamepad doesn't work
 there, switch on Steam Input Translation (see [Gamepads](#gamepads)).
 
+## Browser version
+
+The game also runs in desktop browsers (keyboard only for now, no gamepads or touch).
+`web/` is a Cloudflare Worker that only serves the static files, no server code.
+
+```sh
+rustup target add wasm32-unknown-unknown   # once
+./scripts/build-web.sh                     # builds into web/public/
+cd web
+npm install                                # once; wrangler needs Node 22+
+npx wrangler dev                           # try it at http://localhost:8787
+npx wrangler deploy                        # publish to your Cloudflare account
+```
+
 ## Development
 
 ```sh

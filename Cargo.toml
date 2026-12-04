@@ -8,6 +8,9 @@ publish = false
 
 [dependencies]
 macroquad = { version = "0.4", default-features = false, features = ["audio"] }
+
+# Gamepads on desktop only (see src/input.rs).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 gilrs = "0.11"
 
 [profile.dev.package."*"]
