@@ -1,0 +1,6 @@
+# Windows build from Linux (scripts/build-windows.sh). Needs the MinGW-w64
+# cross compiler: `sudo pacman -S mingw-w64-gcc` on Arch.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+# Link the C runtime statically so the .exe needs no extra DLLs.
+rustflags = ["-C", "target-feature=+crt-static"]
