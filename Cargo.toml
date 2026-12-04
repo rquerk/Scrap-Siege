@@ -3,6 +3,7 @@ name = "scrap-siege"
 version = "0.1.0"
 edition = "2024"
 description = "Local co-op arena shooter: humans against a robot uprising."
+license = "MIT"
 publish = false
 
 [dependencies]

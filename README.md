@@ -101,3 +101,7 @@ Copy an entry in `ARENAS` in `src/arena.rs`. Each layout is 30 × 17 characters:
 `:` grating, `H` robot hatch (on the border), `1`/`2` player starts and `f` fuel
 drum. `cargo test` checks that the border is closed and that every hatch can
 reach the players.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
