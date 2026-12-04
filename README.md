@@ -7,6 +7,9 @@ game is a single executable with no asset files.
 Written in Rust with [macroquad](https://github.com/not-fl3/macroquad) and
 [gilrs](https://gitlab.com/gilrs-project/gilrs) for gamepads.
 
+Built with AI assistance: the code was largely written by
+[Claude Code](https://claude.com/claude-code), directed and play-tested by me.
+
 ## Playing
 
 ```sh
