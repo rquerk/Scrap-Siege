@@ -44,8 +44,9 @@ with no setup and no Steam needed: plug one in and play. In co-op with two gamep
 each player gets one, in the order they were connected.
 
 **Playing through Steam** (e.g. the `.exe` added as a non-Steam game): if the game
-doesn't react to your gamepad there, turn on Steam Input for it: right-click the game
-in your library → *Properties → Controller* → set the override to *Enable Steam Input*.
+doesn't react to your gamepad there, open the game's controller settings in Steam
+(*Properties → Controller*) and switch on **Use Steam Input Translation**. Steam then
+passes your gamepad on as a standard (Xbox-style) gamepad, which the game recognises.
 
 ### Robots
 
@@ -79,7 +80,7 @@ sudo pacman -S mingw-w64-gcc        # once (Arch; other distros: "mingw-w64")
 *Games → Add a Non-Steam Game → Browse →* pick the `.exe`. Then open its
 *Properties → Compatibility*, tick *Force the use of a specific Steam Play
 compatibility tool* and choose *Proton Experimental*. If your gamepad doesn't work
-there, enable Steam Input (see [Gamepads](#gamepads)).
+there, switch on Steam Input Translation (see [Gamepads](#gamepads)).
 
 ## Development
 
