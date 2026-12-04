@@ -37,6 +37,16 @@ new weapons, perks, and co-op perks such as Field Medic or Buddy System.
 With **Keyboard aim: Hold while firing** (default), you keep facing the same way
 while you hold fire, so you can back away and shoot at the same time.
 
+### Gamepads
+
+Gamepads work out of the box (through [gilrs](https://gitlab.com/gilrs-project/gilrs)),
+with no setup and no Steam needed: plug one in and play. In co-op with two gamepads,
+each player gets one, in the order they were connected.
+
+**Playing through Steam** (e.g. the `.exe` added as a non-Steam game): if the game
+doesn't react to your gamepad there, turn on Steam Input for it: right-click the game
+in your library → *Properties → Controller* → set the override to *Enable Steam Input*.
+
 ### Robots
 
 | | |
@@ -68,7 +78,8 @@ sudo pacman -S mingw-w64-gcc        # once (Arch; other distros: "mingw-w64")
 **Testing on Linux:** `wine dist/ScrapSiege.exe`, or through Steam/Proton:
 *Games → Add a Non-Steam Game → Browse →* pick the `.exe`. Then open its
 *Properties → Compatibility*, tick *Force the use of a specific Steam Play
-compatibility tool* and choose *Proton Experimental*.
+compatibility tool* and choose *Proton Experimental*. If your gamepad doesn't work
+there, enable Steam Input (see [Gamepads](#gamepads)).
 
 ## Development
 
