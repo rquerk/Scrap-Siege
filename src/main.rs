@@ -12,6 +12,7 @@ mod cards;
 mod fx;
 mod game;
 mod hud;
+mod icon;
 mod input;
 mod nav;
 mod render;
@@ -28,8 +29,17 @@ fn window_conf() -> Conf {
         window_height: 800,
         window_resizable: true,
         sample_count: 4,
+        icon: Some(window_icon()),
         ..Default::default()
     }
+}
+
+fn window_icon() -> miniquad::conf::Icon {
+    let mut i = miniquad::conf::Icon { small: [0; 16 * 16 * 4], medium: [0; 32 * 32 * 4], big: [0; 64 * 64 * 4] };
+    i.small.copy_from_slice(&icon::pixels(16));
+    i.medium.copy_from_slice(&icon::pixels(32));
+    i.big.copy_from_slice(&icon::pixels(64));
+    i
 }
 
 #[macroquad::main(window_conf)]

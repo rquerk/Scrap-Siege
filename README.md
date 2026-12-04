@@ -54,7 +54,8 @@ Red fuel drums explode, and shots fly over conveyor belts, which block movement.
 ## Windows build
 
 Builds a portable `dist/ScrapSiege.exe` from Linux. It's a single file with no
-installer: copy it anywhere and double-click it.
+installer: copy it anywhere and double-click it. The icon is drawn in code
+(`src/icon.rs`) and embedded by `build.rs`.
 
 ```sh
 sudo pacman -S mingw-w64-gcc        # once (Arch; other distros: "mingw-w64")
@@ -91,6 +92,7 @@ SCRAP_SIEGE_SHOT="cards=1;frames=5000;shot=cards.png" cargo run --release
 | `src/audio.rs` | Synthesized sound effects |
 | `src/input.rs` | Keyboard layouts and gamepads |
 | `src/app.rs` | Menu, game session, results screen |
+| `src/icon.rs`, `build.rs` | App icon, embedded into the Windows `.exe` |
 
 ### Adding an arena
 
