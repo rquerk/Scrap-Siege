@@ -4,8 +4,9 @@
 //! until the next simulation tick consumes them, so a quick tap between two
 //! ticks is never lost.
 //!
-//! Gamepads go through gilrs, on desktop builds only: in the browser gilrs needs wasm-bindgen,
-//! which macroquad's JS loader doesn't provide, so the web build has keyboard input only.
+//! Gamepads: on desktop through gilrs, in the browser through the Gamepad API (`web/gamepad.js`;
+//! gilrs would need wasm-bindgen there, which macroquad's JS loader doesn't provide). Both fill the
+//! same `PadState`, so everything after that is shared.
 
 #[cfg(not(target_arch = "wasm32"))]
 use gilrs::{Axis, Button, EventType, Gilrs};
@@ -126,8 +127,7 @@ fn any_pressed(keys: &[KeyCode]) -> bool {
     keys.iter().any(|k| is_key_pressed(*k))
 }
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // no gamepads in the browser yet
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct PadPresses {
     dash: bool,
     next: bool,
@@ -141,6 +141,59 @@ struct PadPresses {
     pause: bool,
 }
 
+/// Gamepad buttons as bits, in the browser's "standard gamepad" order (gilrs buttons are mapped
+/// onto the same bits).
+mod pad_btn {
+    pub const SOUTH: u32 = 1 << 0; // A / Cross
+    pub const EAST: u32 = 1 << 1; // B / Circle
+    pub const WEST: u32 = 1 << 2; // X / Square
+    pub const NORTH: u32 = 1 << 3; // Y / Triangle
+    pub const LB: u32 = 1 << 4;
+    pub const RB: u32 = 1 << 5;
+    pub const LT: u32 = 1 << 6;
+    pub const RT: u32 = 1 << 7;
+    pub const SELECT: u32 = 1 << 8;
+    pub const START: u32 = 1 << 9;
+    pub const UP: u32 = 1 << 12;
+    pub const DOWN: u32 = 1 << 13;
+    pub const LEFT: u32 = 1 << 14;
+    pub const RIGHT: u32 = 1 << 15;
+}
+use pad_btn::*;
+
+/// One gamepad this frame, the same on desktop and in the browser.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct PadState {
+    id: usize,
+    /// Sticks, -1..1, y pointing down (as on screen).
+    left: Vec2,
+    right: Vec2,
+    /// Buttons held down (`pad_btn` bits).
+    held: u32,
+    /// Buttons pressed since the last frame even if already released again (desktop only: gilrs
+    /// reports press events; the browser only has held states).
+    pressed: u32,
+}
+
+/// Presses for one frame: buttons that went down since `before`, and stick flicks for menus.
+fn pad_presses(now: &PadState, before: &PadState) -> PadPresses {
+    let p = (now.held & !before.held) | now.pressed;
+    let has = |b: u32| p & b != 0;
+    let (s, o) = (now.left, before.left);
+    PadPresses {
+        dash: has(EAST | LT),
+        next: has(RB | NORTH),
+        prev: has(LB | WEST),
+        up: has(UP) || (s.y < -0.6 && o.y >= -0.6),
+        down: has(DOWN) || (s.y > 0.6 && o.y <= 0.6),
+        left: has(LEFT) || (s.x < -0.6 && o.x >= -0.6),
+        right: has(RIGHT) || (s.x > 0.6 && o.x <= 0.6),
+        confirm: has(SOUTH | START),
+        back: has(EAST | SELECT),
+        pause: has(START),
+    }
+}
+
 pub struct Inputs {
     #[cfg(not(target_arch = "wasm32"))]
     gilrs: Option<Gilrs>,
@@ -148,8 +201,8 @@ pub struct Inputs {
     /// Gamepad ids in connection order.
     pads: Vec<usize>,
     pad_frame: Vec<PadPresses>,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // no gamepads in the browser yet
-    stick_prev: Vec<Vec2>,
+    /// This frame's state of each gamepad in `pads`.
+    pad_states: Vec<PadState>,
     /// When set, the first gamepad controls player 2.
     pub swap_pads: bool,
 }
@@ -162,7 +215,7 @@ impl Inputs {
             pending: Default::default(),
             pads: Vec::new(),
             pad_frame: Vec::new(),
-            stick_prev: Vec::new(),
+            pad_states: Vec::new(),
             swap_pads: false,
         }
     }
@@ -172,7 +225,6 @@ impl Inputs {
     }
 
     /// Which player a gamepad slot drives.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // no gamepads in the browser yet
     fn pad_player(&self, slot: usize, players: usize) -> Option<usize> {
         if players <= 1 {
             return Some(0);
@@ -222,44 +274,35 @@ impl Inputs {
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn merge_pads(&self, _player: usize, _players: usize, _now: &mut PlayerInput) {}
-
-    #[cfg(target_arch = "wasm32")]
-    fn poll_pads(&mut self) {}
-
-    #[cfg(not(target_arch = "wasm32"))]
     fn merge_pads(&self, player: usize, players: usize, now: &mut PlayerInput) {
-        let Some(g) = &self.gilrs else { return };
-        for (slot, &id) in self.pads.iter().enumerate() {
+        for (slot, st) in self.pad_states.iter().enumerate() {
             if self.pad_player(slot, players) != Some(player) {
                 continue;
             }
-            let Some(gp) = g.gamepads().find(|(gid, _)| usize::from(*gid) == id).map(|(_, gp)| gp) else { continue };
-            let mut stick = vec2(gp.value(Axis::LeftStickX), -gp.value(Axis::LeftStickY));
-            if gp.is_pressed(Button::DPadLeft) {
+            let held = |b: u32| st.held & b != 0;
+            let mut stick = st.left;
+            if held(LEFT) {
                 stick.x = -1.0;
             }
-            if gp.is_pressed(Button::DPadRight) {
+            if held(RIGHT) {
                 stick.x = 1.0;
             }
-            if gp.is_pressed(Button::DPadUp) {
+            if held(UP) {
                 stick.y = -1.0;
             }
-            if gp.is_pressed(Button::DPadDown) {
+            if held(DOWN) {
                 stick.y = 1.0;
             }
             if stick.length() > 0.25 {
                 now.mv = stick.clamp_length_max(1.0);
             }
-            let right = vec2(gp.value(Axis::RightStickX), -gp.value(Axis::RightStickY));
-            if right.length() > 0.35 {
-                now.aim = right.try_normalize();
-                if right.length() > 0.6 {
+            if st.right.length() > 0.35 {
+                now.aim = st.right.try_normalize();
+                if st.right.length() > 0.6 {
                     now.fire = true;
                 }
             }
-            if gp.is_pressed(Button::South) || gp.is_pressed(Button::RightTrigger2) {
+            if held(SOUTH | RT) {
                 now.fire = true;
             }
             let pr = self.pad_frame[slot];
@@ -272,53 +315,59 @@ impl Inputs {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn poll_pads(&mut self) {
-        let Some(g) = &mut self.gilrs else { return };
-        let mut ids: Vec<usize> = g.gamepads().filter(|(_, gp)| gp.is_connected()).map(|(id, _)| usize::from(id)).collect();
-        ids.sort_unstable();
+        let mut fresh = self.read_pads();
+        fresh.sort_unstable_by_key(|p| p.id);
+        let ids: Vec<usize> = fresh.iter().map(|p| p.id).collect();
         if ids != self.pads {
+            // a gamepad came or went: start from "nothing held" (no stale presses)
             self.pads = ids;
-            self.stick_prev = vec![Vec2::ZERO; self.pads.len()];
+            self.pad_states = fresh.iter().map(|p| PadState { id: p.id, ..Default::default() }).collect();
         }
-        self.pad_frame = vec![PadPresses::default(); self.pads.len()];
+        self.pad_frame = fresh.iter().zip(&self.pad_states).map(|(n, b)| pad_presses(n, b)).collect();
+        self.pad_states = fresh;
+    }
+
+    /// Desktop: gilrs. Its events must be drained every frame anyway to update its state.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_pads(&mut self) -> Vec<PadState> {
+        let Some(g) = &mut self.gilrs else { return Vec::new() };
+        let mut pressed: Vec<(usize, u32)> = Vec::new();
         while let Some(ev) = g.next_event() {
-            let Some(slot) = self.pads.iter().position(|&p| p == usize::from(ev.id)) else { continue };
             if let EventType::ButtonPressed(b, _) = ev.event {
-                let f = &mut self.pad_frame[slot];
-                match b {
-                    Button::East | Button::LeftTrigger2 => {
-                        f.dash = true;
-                        f.back |= b == Button::East;
-                    }
-                    Button::RightTrigger | Button::North => f.next = true,
-                    Button::LeftTrigger | Button::West => f.prev = true,
-                    Button::DPadUp => f.up = true,
-                    Button::DPadDown => f.down = true,
-                    Button::DPadLeft => f.left = true,
-                    Button::DPadRight => f.right = true,
-                    Button::South => f.confirm = true,
-                    Button::Start => {
-                        f.pause = true;
-                        f.confirm = true;
-                    }
-                    Button::Select => f.back = true,
-                    _ => {}
-                }
+                pressed.push((usize::from(ev.id), gilrs_bit(b)));
             }
         }
-        // Stick flicks count as d-pad presses in menus.
-        for (slot, &id) in self.pads.iter().enumerate() {
-            let Some(gp) = g.gamepads().find(|(gid, _)| usize::from(*gid) == id).map(|(_, gp)| gp) else { continue };
-            let s = vec2(gp.value(Axis::LeftStickX), -gp.value(Axis::LeftStickY));
-            let p = self.stick_prev[slot];
-            let f = &mut self.pad_frame[slot];
-            f.up |= s.y < -0.6 && p.y >= -0.6;
-            f.down |= s.y > 0.6 && p.y <= 0.6;
-            f.left |= s.x < -0.6 && p.x >= -0.6;
-            f.right |= s.x > 0.6 && p.x <= 0.6;
-            self.stick_prev[slot] = s;
+        g.gamepads()
+            .filter(|(_, gp)| gp.is_connected())
+            .map(|(id, gp)| {
+                let id = usize::from(id);
+                PadState {
+                    id,
+                    left: vec2(gp.value(Axis::LeftStickX), -gp.value(Axis::LeftStickY)),
+                    right: vec2(gp.value(Axis::RightStickX), -gp.value(Axis::RightStickY)),
+                    held: GILRS_BUTTONS.iter().filter(|b| gp.is_pressed(**b)).fold(0, |m, b| m | gilrs_bit(*b)),
+                    pressed: pressed.iter().filter(|(i, _)| *i == id).fold(0, |m, (_, b)| m | b),
+                }
+            })
+            .collect()
+    }
+
+    /// Browser: `ss_gamepads` in `web/gamepad.js` writes 6 floats per gamepad: index, left x/y,
+    /// right x/y (y down) and the held buttons as a bit mask.
+    #[cfg(target_arch = "wasm32")]
+    fn read_pads(&mut self) -> Vec<PadState> {
+        #[link(wasm_import_module = "env")]
+        unsafe extern "C" {
+            fn ss_gamepads(ptr: *mut f32, max: u32) -> u32;
         }
+        const MAX: usize = 4;
+        let mut buf = [0f32; MAX * 6];
+        let n = unsafe { ss_gamepads(buf.as_mut_ptr(), MAX as u32) } as usize;
+        buf.chunks(6)
+            .take(n.min(MAX))
+            .map(|c| PadState { id: c[0] as usize, left: vec2(c[1], c[2]), right: vec2(c[3], c[4]), held: c[5] as u32, pressed: 0 })
+            .collect()
     }
 
     /// The input for the next simulation tick; presses are consumed.
@@ -359,8 +408,93 @@ impl Inputs {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+const GILRS_BUTTONS: [Button; 14] = [
+    Button::South,
+    Button::East,
+    Button::West,
+    Button::North,
+    Button::LeftTrigger,
+    Button::RightTrigger,
+    Button::LeftTrigger2,
+    Button::RightTrigger2,
+    Button::Select,
+    Button::Start,
+    Button::DPadUp,
+    Button::DPadDown,
+    Button::DPadLeft,
+    Button::DPadRight,
+];
+
+/// gilrs calls the bumpers LeftTrigger/RightTrigger and the triggers LeftTrigger2/RightTrigger2.
+#[cfg(not(target_arch = "wasm32"))]
+fn gilrs_bit(b: Button) -> u32 {
+    match b {
+        Button::South => SOUTH,
+        Button::East => EAST,
+        Button::West => WEST,
+        Button::North => NORTH,
+        Button::LeftTrigger => LB,
+        Button::RightTrigger => RB,
+        Button::LeftTrigger2 => LT,
+        Button::RightTrigger2 => RT,
+        Button::Select => SELECT,
+        Button::Start => START,
+        Button::DPadUp => UP,
+        Button::DPadDown => DOWN,
+        Button::DPadLeft => LEFT,
+        Button::DPadRight => RIGHT,
+        _ => 0,
+    }
+}
+
 impl Default for Inputs {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pad(held: u32, left: Vec2) -> PadState {
+        PadState { id: 0, left, right: Vec2::ZERO, held, pressed: 0 }
+    }
+
+    #[test]
+    fn a_held_button_presses_once() {
+        let none = pad(0, Vec2::ZERO);
+        let a = pad(SOUTH, Vec2::ZERO);
+        assert!(pad_presses(&a, &none).confirm, "pressed");
+        assert!(!pad_presses(&a, &a).confirm, "still held: no new press");
+    }
+
+    #[test]
+    fn a_tap_between_two_frames_still_counts() {
+        // desktop: gilrs reported the press, but the button is already up again
+        let tapped = PadState { pressed: RB, ..pad(0, Vec2::ZERO) };
+        assert!(pad_presses(&tapped, &pad(0, Vec2::ZERO)).next);
+    }
+
+    #[test]
+    fn buttons_map_to_actions() {
+        let none = pad(0, Vec2::ZERO);
+        let p = |b| pad_presses(&pad(b, Vec2::ZERO), &none);
+        assert_eq!(p(START), PadPresses { pause: true, confirm: true, ..Default::default() });
+        assert_eq!(p(EAST), PadPresses { dash: true, back: true, ..Default::default() });
+        assert_eq!(p(LT), PadPresses { dash: true, ..Default::default() });
+        assert_eq!(p(LB), PadPresses { prev: true, ..Default::default() });
+        assert_eq!(p(RB), PadPresses { next: true, ..Default::default() });
+        assert_eq!(p(SELECT), PadPresses { back: true, ..Default::default() });
+    }
+
+    #[test]
+    fn a_stick_flick_navigates_menus_once() {
+        let rest = pad(0, Vec2::ZERO);
+        let down = pad(0, vec2(0.0, 0.9));
+        assert!(pad_presses(&down, &rest).down);
+        assert!(!pad_presses(&down, &down).down, "holding the stick doesn't repeat");
+        assert!(pad_presses(&pad(0, vec2(-0.9, 0.0)), &rest).left);
     }
 }

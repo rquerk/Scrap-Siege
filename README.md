@@ -39,9 +39,11 @@ while you hold fire, so you can back away and shoot at the same time.
 
 ### Gamepads
 
-Gamepads work out of the box (through [gilrs](https://gitlab.com/gilrs-project/gilrs)),
-with no setup and no Steam needed: plug one in and play. In co-op with two gamepads,
-each player gets one, in the order they were connected.
+Gamepads work out of the box (through [gilrs](https://gitlab.com/gilrs-project/gilrs),
+in the browser version through the browser's Gamepad API), with no setup and no Steam
+needed: plug one in and play. In co-op with two gamepads, each player gets one, in the
+order they were connected. In the browser, a gamepad only shows up after you press one
+of its buttons while the page is open.
 
 **Playing through Steam** (e.g. the `.exe` added as a non-Steam game): if the game
 doesn't react to your gamepad there, open the game's controller settings in Steam
@@ -84,7 +86,7 @@ there, switch on Steam Input Translation (see [Gamepads](#gamepads)).
 
 ## Browser version
 
-The game also runs in desktop browsers (keyboard only for now, no gamepads or touch).
+The game also runs in desktop browsers, with keyboard and gamepads (no touch controls).
 `web/` is a Cloudflare Worker that only serves the static files, no server code.
 
 ```sh
